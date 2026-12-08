@@ -5,8 +5,8 @@ Painel para aumentar o NPS das lojas nos pedidos do Clique e Retire: cruza os pe
 Feito no mesmo padrão do SUPER DESAFIO CSAT (site estático no GitHub Pages, dados gerados por script, dados nominais criptografados por senha).
 
 ## Abas
-- **Visão geral:** pedidos, taxa de resposta, pendentes e NPS por loja e por semana da compra. Só contagens, sem nomes nem telefones.
-- **Ativação:** lista de clientes que ainda não responderam, com botão de WhatsApp, mensagem editável, marcação manual de contato e a visão **Acionados**, que mostra se quem foi contatado respondeu depois. Nomes e telefones ficam **protegidos por senha** (uma por praça e uma geral).
+- **Visão geral:** pedidos, taxa de resposta, pendentes, NPS e contatos por GVO, por loja e por semana da compra, com filtros de GVO e Loja. Só contagens, sem nomes nem telefones.
+- **Ativação:** lista de clientes que ainda não responderam, com filtros de GVO e Loja, botão de WhatsApp, mensagem editável, marcação manual de contato e a visão **Acionados**, que mostra se quem foi contatado respondeu depois. Nomes e telefones ficam **protegidos por senha** (uma por praça e uma geral).
 - **Uso:** quem acessou o painel e quem marcou ou desmarcou contatos (precisa da planilha compartilhada; ver PUBLICAR.md).
 
 ## Como o cruzamento funciona

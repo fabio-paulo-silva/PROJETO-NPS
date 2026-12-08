@@ -535,10 +535,23 @@ $('hRef').textContent = `Compras ${fD(D.ini)} a ${fD(D.fim)} · respostas até $
 
 const lojaNome = (c) => (D.lojas[c] || {}).nome || ('Loja ' + c);
 const pracasComBase = Object.keys(D.pracas).filter((p) => D.base.some((b) => (D.lojas[b[0]] || {}).praca === p));
-let S = Object.assign({ view:'geral', praca: pracasComBase[0] || '', loja:'', status:'pend', q:'', soFone:true, uni:true, min:2, semOutra:false, pag:0 }, ls.get('nps_cr_estado', {}));
+const gvoDe = (c) => (D.lojas[c] || {}).gvo || 'Sem GVO';
+// filtros GVO e Loja (comuns às abas): select de GVO e select de lojas daquele GVO
+const filtroGvoLoja = (lojasDisp) => { const gvos = [...new Set(lojasDisp.map(gvoDe))].sort((a,b) => a.localeCompare(b, 'pt-BR'));
+  const lojasG = lojasDisp.filter((c) => !S.gvo || gvoDe(c) === S.gvo).sort((a,b) => lojaNome(a).localeCompare(lojaNome(b), 'pt-BR'));
+  return `<div class="fld"><label for="fGvo">GVO</label><select id="fGvo"><option value="">Todos</option>${gvos.map((g)=>`<option value="${esc(g)}"${g===S.gvo?' selected':''}>${esc(g)}</option>`).join('')}</select></div>
+    <div class="fld"><label for="fLoja">Loja</label><select id="fLoja"><option value="">Todas${S.gvo ? ' do GVO' : ''}</option>${lojasG.map((c)=>`<option value="${c}"${c===S.loja?' selected':''}>${esc(lojaNome(c))}</option>`).join('')}</select></div>`; };
+// aplica GVO e Loja a uma lista de códigos de loja (e descarta loja que não é do GVO escolhido)
+const aplicaGvoLoja = (lojasDisp) => { if (S.gvo && !lojasDisp.some((c) => gvoDe(c) === S.gvo)) S.gvo = '';
+  if (S.loja && (!lojasDisp.includes(S.loja) || (S.gvo && gvoDe(S.loja) !== S.gvo))) S.loja = '';
+  return lojasDisp.filter((c) => (!S.gvo || gvoDe(c) === S.gvo) && (!S.loja || c === S.loja)); };
+const bindGvoLoja = () => { $('fGvo').onchange = (e) => { S.gvo = e.target.value; S.loja = ''; S.pag = 0; render(); }; $('fLoja').onchange = (e) => { S.loja = e.target.value; S.pag = 0; render(); }; };
+// contatos marcados por loja (só contagem de pedidos; vem da planilha compartilhada)
+const acionPorLoja = () => { const m = {}; EVT.concat(FILA).forEach((e) => { if (CONT[String(e.pedido)] && e.loja) (m[e.loja] = m[e.loja] || new Set()).add(String(e.pedido)); }); return m; };
+let S = Object.assign({ view:'geral', praca: pracasComBase[0] || '', gvo:'', loja:'', status:'pend', q:'', soFone:true, uni:true, min:2, semOutra:false, pag:0 }, ls.get('nps_cr_estado', {}));
 if (!pracasComBase.includes(S.praca)) S.praca = pracasComBase[0] || '';
 S.pag = 0;
-const salvar = () => ls.set('nps_cr_estado', { view:S.view, praca:S.praca, loja:S.loja, status:S.status, soFone:S.soFone, uni:S.uni, min:S.min, semOutra:S.semOutra });
+const salvar = () => ls.set('nps_cr_estado', { view:S.view, praca:S.praca, gvo:S.gvo, loja:S.loja, status:S.status, soFone:S.soFone, uni:S.uni, min:S.min, semOutra:S.semOutra });
 
 const kpi = (lbl, val, icon, tone, ft) => `<article class="card kpi"><div class="top"><div><div class="lbl">${lbl}</div><div class="val">${val}</div></div><span class="ic ${tone}"><i data-lucide="${icon}"></i></span></div><div class="ft">${ft}</div></article>`;
 const bar = (v, ok=0.5, warn=0.2) => `<div class="hb2" style="max-width:140px"><i class="${v>=ok?'ok':v>=warn?'warn':''}" style="width:${Math.min(100,Math.max(0,v)*100)}%"></i></div>`;
@@ -559,13 +572,17 @@ function semanaDe(iso){ const d = new Date(iso + 'T12:00:00'); const w = (d.getD
 function renderGeral(){
   const lojasPr = Object.keys(D.lojas).filter((c) => D.lojas[c].praca === S.praca);
   const lojasBase = [...new Set(D.base.map((b)=>String(b[0])))].filter((c) => lojasPr.includes(c));
-  if (S.loja && !lojasBase.includes(S.loja)) S.loja = '';
-  const B = D.base.filter((b) => lojasBase.includes(String(b[0])) && (!S.loja || String(b[0]) === S.loja));
+  const lojasSel = aplicaGvoLoja(lojasBase);
+  const B = D.base.filter((b) => lojasSel.includes(String(b[0])));
   const sum = (arr) => arr.reduce((a, b) => a.map((v, i) => v + b[i + 2]), [0,0,0,0,0]);
   const [ped, resp, pro, neu, det] = sum(B);
   const nps = npsOf(pro, resp, det);
-  const porLoja = lojasBase.filter((c)=>!S.loja || c===S.loja).map((c) => { const [p,r,a,n,d] = sum(D.base.filter((b)=>String(b[0])===c)); return { c, p, r, a, n, d, nps: npsOf(a, r, d) }; })
+  const acL = acionPorLoja();
+  const porLoja = lojasSel.map((c) => { const [p,r,a,n,d] = sum(D.base.filter((b)=>String(b[0])===c)); return { c, p, r, a, n, d, nps: npsOf(a, r, d), ac: (acL[c] || new Set()).size }; })
     .sort((x,y) => y.p - x.p);
+  const porGvo = Object.values(porLoja.reduce((m, o) => { const g = gvoDe(o.c), x = m[g] || (m[g] = { g, lojas:0, p:0, r:0, a:0, d:0, ac:0 });
+    x.lojas++; x.p += o.p; x.r += o.r; x.a += o.a; x.d += o.d; x.ac += o.ac; return m; }, {})).sort((x,y) => y.p - x.p);
+  const nAc = porLoja.reduce((s, o) => s + o.ac, 0);
   const sem = {}; B.forEach((b) => { const w = semanaDe(b[1]); const o = sem[w] || (sem[w] = [0,0]); o[0] += b[2]; o[1] += b[3]; });
   const semanas = Object.entries(sem).sort((a,b) => a[0] < b[0] ? 1 : -1);
   const outras = D.nps_geral.filter((g) => !lojasBase.includes(String(g[0]))).sort((a,b) => b[1] - a[1]);
@@ -574,17 +591,22 @@ function renderGeral(){
   $('app').innerHTML = `${tabs()}
   <section class="card filter"><div class="row">
     <div class="fld"><label>Praça</label>${seg('praca', pracasComBase.map((p)=>[p, D.pracas[p].nome]))}</div>
-    <div class="fld"><label for="fLoja">Loja</label><select id="fLoja"><option value="">Todas</option>${lojasBase.map((c)=>`<option value="${c}"${c===S.loja?' selected':''}>${esc(lojaNome(c))}</option>`).join('')}</select></div>
+    ${filtroGvoLoja(lojasBase)}
   </div></section>
-  <section class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+  <section class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
     ${kpi('Pedidos Clique e Retire', fI(ped), 'shopping-bag', 't-accent', `<span>compras de ${fD(D.ini)} a ${fD(D.fim)}</span>`)}
     ${kpi('Responderam o NPS', fI(resp), 'check-check', 't-primary', `<span class="delta ${resp/Math.max(1,ped)>=0.2?'up':'down'}">${fP(resp/Math.max(1,ped),1)} dos pedidos</span>`)}
     ${kpi('Ainda não responderam', fI(ped - resp), 'clock', 't-destructive', `<span>base da ativação por WhatsApp</span>`)}
     ${kpi('NPS de quem respondeu', resp ? fN(nps) : '—', 'gauge', 't-warning', `<span class="delta ${npsCls(nps)}">${fI(pro)} promotores · ${fI(neu)} neutros · ${fI(det)} detratores</span>`)}
+    ${kpi('Pedidos acionados', PL ? fI(nAc) : '—', 'message-circle', 't-warning', `<span>${PL ? 'contatos marcados pela equipe · detalhe na Ativação' : 'precisa da planilha compartilhada'}</span>`)}
   </section>
+  ${!S.loja ? `<section class="card"><div class="card-hd"><div class="hl"><span class="icchip t-primary"><i data-lucide="users"></i></span><div><h2>Por GVO</h2><p>Pedidos, respostas do NPS e contatos das lojas de cada GVO</p></div></div></div>
+    <div class="tw"><table><thead><tr><th>GVO</th><th class="n">Lojas</th><th class="n">Pedidos</th><th class="n">Responderam</th><th>Taxa de resposta</th><th class="n">Pendentes</th><th class="n">NPS</th><th class="n">Acionados</th></tr></thead><tbody>${
+      porGvo.map((o)=>`<tr><td><b>${esc(o.g)}</b></td><td class="n">${fI(o.lojas)}</td><td class="n">${fI(o.p)}</td><td class="n">${fI(o.r)}</td><td><div class="minib">${bar(o.r/Math.max(1,o.p), .3, .1)}<b>${fP(o.r/Math.max(1,o.p),1)}</b></div></td><td class="n">${fI(o.p-o.r)}</td><td class="n"><span class="delta ${npsCls(npsOf(o.a,o.r,o.d))}">${o.r ? fN(npsOf(o.a,o.r,o.d)) : '—'}</span></td><td class="n">${PL ? fI(o.ac) : '—'}</td></tr>`).join('')}
+    </tbody></table></div></section>` : ''}
   <section class="card"><div class="card-hd"><div class="hl"><span class="icchip t-accent"><i data-lucide="store"></i></span><div><h2>Por loja</h2><p>Pedidos do Clique e Retire x respostas do NPS (cruzamento pelo número do pedido)</p></div></div></div>
-    <div class="tw"><table><thead><tr><th>Loja</th><th class="n">Pedidos</th><th class="n">Responderam</th><th>Taxa de resposta</th><th class="n">Pendentes</th><th class="n">NPS</th><th class="n">Detratores</th></tr></thead><tbody>${
-      porLoja.map((o)=>`<tr><td><b>${esc(lojaNome(o.c))}</b> <span class="chip">${o.c}</span></td><td class="n">${fI(o.p)}</td><td class="n">${fI(o.r)}</td><td><div class="minib">${bar(o.r/Math.max(1,o.p), .3, .1)}<b>${fP(o.r/Math.max(1,o.p),1)}</b></div></td><td class="n">${fI(o.p-o.r)}</td><td class="n"><span class="delta ${npsCls(o.nps)}">${o.r ? fN(o.nps) : '—'}</span></td><td class="n">${fI(o.d)}</td></tr>`).join('')}
+    <div class="tw"><table><thead><tr><th>Loja</th><th>GVO</th><th class="n">Pedidos</th><th class="n">Responderam</th><th>Taxa de resposta</th><th class="n">Pendentes</th><th class="n">NPS</th><th class="n">Detratores</th><th class="n">Acionados</th></tr></thead><tbody>${
+      porLoja.map((o)=>`<tr><td><b>${esc(lojaNome(o.c))}</b> <span class="chip">${o.c}</span></td><td>${esc(gvoDe(o.c))}</td><td class="n">${fI(o.p)}</td><td class="n">${fI(o.r)}</td><td><div class="minib">${bar(o.r/Math.max(1,o.p), .3, .1)}<b>${fP(o.r/Math.max(1,o.p),1)}</b></div></td><td class="n">${fI(o.p-o.r)}</td><td class="n"><span class="delta ${npsCls(o.nps)}">${o.r ? fN(o.nps) : '—'}</span></td><td class="n">${fI(o.d)}</td><td class="n">${PL ? fI(o.ac) : '—'}</td></tr>`).join('')}
     </tbody></table></div>
     <p class="sub" style="margin-top:8px">Poucas respostas por loja: o NPS oscila muito com n pequeno. Use a taxa de resposta como o indicador principal.</p></section>
   <section class="card"><div class="card-hd"><div class="hl"><span class="icchip t-primary"><i data-lucide="calendar-days"></i></span><div><h2>Por semana da compra</h2><p>Quanto das compras de cada semana já respondeu</p></div></div></div>
@@ -598,8 +620,8 @@ function renderGeral(){
     </tbody></table></div></details>
   <p class="foot">NPS = % promotores (nota ${D.promotor}–10) − % detratores (nota 0–${D.detrator}). Tipo de venda: ${esc(D.tipo)}. Dados gerados em ${esc(D.gerado)}. Sem nomes nem telefones nesta aba.</p>`;
   bindComum();
-  document.querySelectorAll('.ptabs[data-k]').forEach((g) => g.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S[g.dataset.k] = b.dataset.v; S.loja = ''; render(); });
-  $('fLoja').onchange = (e) => { S.loja = e.target.value; render(); };
+  document.querySelectorAll('.ptabs[data-k]').forEach((g) => g.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S[g.dataset.k] = b.dataset.v; S.gvo = ''; S.loja = ''; render(); });
+  bindGvoLoja();
 }
 
 // ---------------------------------------------------------------- Ativação (nominal, criptografada)
@@ -692,7 +714,7 @@ async function carregarContatos(){
     if (!j.ok || !Array.isArray(j.acionamentos)) SYNC.estado = 'script';
     else { const daFila = new Set(FILA.map((e)=>e.id)); EVT = j.acionamentos.filter((e)=>!daFila.has(e.id)); lsA.set('nps_ativ_eventos', EVT); SYNC.estado = 'ok'; SYNC.quando = agoraISO(); }
   } catch(e) { SYNC.estado = 'offline'; }
-  recalc(); await enviarFila(); if ((S.view === 'ativ' && ativDados()) || S.view === 'uso') { render(); }
+  recalc(); await enviarFila(); if ((S.view === 'ativ' && ativDados()) || S.view === 'uso' || S.view === 'geral') { render(); }
 }
 if (PL) { setTimeout(carregarContatos, 400); setInterval(() => { if (S.view === 'ativ' && !document.hidden) carregarContatos(); }, 180000); }
 const syncChip = () => { const e = SYNC.estado, n = FILA.length;
@@ -720,8 +742,8 @@ function renderAtiv(){
   }
   const rows = A.rows;
   const lojas = [...new Set(rows.map((r) => r.pdv))];
-  if (S.loja && !lojas.includes(S.loja)) S.loja = '';
-  const doLoja = rows.filter((r) => !S.loja || r.pdv === S.loja);
+  const lojasSel = aplicaGvoLoja(lojas);
+  const doLoja = rows.filter((r) => lojasSel.includes(r.pdv));
   // por cliente: quem já respondeu algum pedido; peds pendentes de cada cliente
   const cliResp = new Set(rows.filter((r) => r.dia).map((r) => r.cli)), cliPeds = {};
   rows.forEach((r) => { if (!r.dia) (cliPeds[r.cli] = cliPeds[r.cli] || []).push(r.ped); });
@@ -748,12 +770,15 @@ function renderAtiv(){
   const resp = doLoja.filter((r) => r.dia).length;
   const pendCli = new Set(pendTodos.map((r) => r.cli)).size;
   const pendFone = pendLista.filter((r) => r.fone).length, contHoje = pendLista.filter((r) => contatado(r)).length;
-  const porLoja = lojas.filter((c) => !S.loja || c === S.loja).map((c) => { const rs = rows.filter((r) => r.pdv === c); const rr = rs.filter((r)=>r.dia).length;
+  const porLoja = lojasSel.map((c) => { const rs = rows.filter((r) => r.pdv === c); const rr = rs.filter((r)=>r.dia).length;
     const pd = rs.filter((r) => !r.dia && diasDesde(r.data) >= S.min); const ac = acion.filter((a) => a.r.pdv === c);
     return { c, n: rs.length, rr, pend: new Set(pd.map((r)=>r.cli)).size, fone: new Set(pd.filter((r)=>r.fone).map((r)=>r.cli)).size, ac: ac.length, acR: ac.filter((a) => a.est === 'resp').length }; });
   // por quem acionou: quantos clientes cada pessoa contatou e quantos responderam depois
   const porAutor = Object.values(acion.reduce((m, a) => { const k = a.c.a || '(sem nome)', o = m[k] || (m[k] = { nome:k, n:0, resp:0, pend:0, ult:'' });
     o.n++; if (a.est === 'resp') o.resp++; if (a.est === 'pend') o.pend++; if (a.c.u > o.ult) o.ult = a.c.u; return m; }, {})).sort((a,b) => b.n - a.n);
+  // por GVO: respostas do NPS e contatos das lojas de cada GVO
+  const porGvo = Object.values(porLoja.reduce((m, o) => { const g = gvoDe(o.c), x = m[g] || (m[g] = { g, lojas:0, n:0, rr:0, pend:0, ac:0, acR:0 });
+    x.lojas++; x.n += o.n; x.rr += o.rr; x.pend += o.pend; x.ac += o.ac; x.acR += o.acR; return m; }, {})).sort((a,b) => b.n - a.n);
   const PG = 50, pags = Math.max(1, Math.ceil(lst.length / PG)); if (S.pag >= pags) S.pag = pags - 1;
   const ORD_AC = { resp: 0, pend: 1, antes: 2 };   // acionados: primeiro quem respondeu após o contato
   const ord = S.status === 'acion' ? lst.slice().sort((a,b) => (ORD_AC[acionPorPed[a.ped].est] - ORD_AC[acionPorPed[b.ped].est]) || (acionPorPed[a.ped].c.u < acionPorPed[b.ped].c.u ? 1 : -1))
@@ -763,7 +788,7 @@ function renderAtiv(){
   $('app').innerHTML = `${tabs()}
   <section class="card filter"><div class="row">
     <div class="fld"><label>Praça</label>${seg('praca', pracasComBase.map((p)=>[p, D.pracas[p].nome]))}</div>
-    <div class="fld"><label for="fLoja">Loja</label><select id="fLoja"><option value="">Todas</option>${lojas.map((c)=>`<option value="${c}"${c===S.loja?' selected':''}>${esc(lojaNome(c))}</option>`).join('')}</select></div>
+    ${filtroGvoLoja(lojas)}
     <div class="fld"><label>Situação</label>${seg('status', [['pend','Não responderam'],['acion','Acionados'],['resp','Responderam'],['todos','Todos']])}</div>
     <div class="fld"><label for="fMin">Compra há pelo menos</label><select id="fMin">${[0,1,2,3,5,7].map((d)=>`<option value="${d}"${d===+S.min?' selected':''}>${d} ${d===1?'dia':'dias'}</option>`).join('')}</select></div>
     <div class="fld"><label for="fQ">Buscar</label><input type="search" id="fQ" placeholder="Nome ou pedido" value="${esc(S.q)}"></div>
@@ -778,9 +803,13 @@ function renderAtiv(){
     ${kpi('Acionados', fI(nAc), 'message-circle', 't-warning', `<span>clientes contatados ${PL ? '(equipe)' : '(neste navegador)'}</span>`)}
     ${kpi('Responderam após o contato', fI(nAcResp), 'badge-check', 't-primary', `<span class="delta ${nAcResp/Math.max(1,nAc)>=0.2?'up':'flat'}">${fP(nAcResp/Math.max(1,nAc),1)} dos acionados</span><span>${fI(nAcPend)} sem resposta${nAcAntes?` · ${fI(nAcAntes)} já tinham respondido antes`:''}</span>`)}
   </section>
+  ${!S.loja ? `<section class="card"><div class="card-hd"><div class="hl"><span class="icchip t-primary"><i data-lucide="users"></i></span><div><h2>Por GVO</h2><p>Respostas do NPS e contatos das lojas de cada GVO</p></div></div></div>
+    <div class="tw"><table><thead><tr><th>GVO</th><th class="n">Lojas</th><th class="n">Pedidos</th><th class="n">Responderam</th><th>Taxa de resposta</th><th class="n">Clientes a acionar</th><th class="n">Acionados</th><th class="n">Responderam após o contato</th></tr></thead><tbody>${
+      porGvo.map((o)=>`<tr><td><b>${esc(o.g)}</b></td><td class="n">${fI(o.lojas)}</td><td class="n">${fI(o.n)}</td><td class="n">${fI(o.rr)}</td><td><div class="minib">${bar(o.rr/Math.max(1,o.n), .3, .1)}<b>${fP(o.rr/Math.max(1,o.n),1)}</b></div></td><td class="n">${fI(o.pend)}</td><td class="n">${fI(o.ac)}</td><td class="n">${fI(o.acR)}${o.ac ? ` <span class="muted">(${fP(o.acR/o.ac,0)})</span>` : ''}</td></tr>`).join('')}
+    </tbody></table></div></section>` : ''}
   <section class="card"><div class="card-hd"><div class="hl"><span class="icchip t-accent"><i data-lucide="store"></i></span><div><h2>Por loja</h2><p>Pedidos x respostas · clientes a acionar (compra há ${S.min}+ dias)</p></div></div>${syncChip()}</div>
-    <div class="tw"><table><thead><tr><th>Loja</th><th class="n">Pedidos</th><th class="n">Responderam</th><th>Taxa de resposta</th><th class="n">Clientes a acionar</th><th class="n">Com telefone</th><th class="n">Acionados</th><th class="n">Responderam após o contato</th></tr></thead><tbody>${
-      porLoja.map((o)=>`<tr><td><b>${esc(lojaNome(o.c))}</b></td><td class="n">${fI(o.n)}</td><td class="n">${fI(o.rr)}</td><td><div class="minib">${bar(o.rr/Math.max(1,o.n), .3, .1)}<b>${fP(o.rr/Math.max(1,o.n),1)}</b></div></td><td class="n">${fI(o.pend)}</td><td class="n">${fI(o.fone)}</td><td class="n">${fI(o.ac)}</td><td class="n">${fI(o.acR)}${o.ac ? ` <span class="muted">(${fP(o.acR/o.ac,0)})</span>` : ''}</td></tr>`).join('')}
+    <div class="tw"><table><thead><tr><th>Loja</th><th>GVO</th><th class="n">Pedidos</th><th class="n">Responderam</th><th>Taxa de resposta</th><th class="n">Clientes a acionar</th><th class="n">Com telefone</th><th class="n">Acionados</th><th class="n">Responderam após o contato</th></tr></thead><tbody>${
+      porLoja.map((o)=>`<tr><td><b>${esc(lojaNome(o.c))}</b></td><td>${esc(gvoDe(o.c))}</td><td class="n">${fI(o.n)}</td><td class="n">${fI(o.rr)}</td><td><div class="minib">${bar(o.rr/Math.max(1,o.n), .3, .1)}<b>${fP(o.rr/Math.max(1,o.n),1)}</b></div></td><td class="n">${fI(o.pend)}</td><td class="n">${fI(o.fone)}</td><td class="n">${fI(o.ac)}</td><td class="n">${fI(o.acR)}${o.ac ? ` <span class="muted">(${fP(o.acR/o.ac,0)})</span>` : ''}</td></tr>`).join('')}
     </tbody></table></div></section>
   ${porAutor.length ? `<section class="card"><div class="card-hd"><div class="hl"><span class="icchip t-warning"><i data-lucide="message-circle"></i></span><div><h2>Quem acionou e quem respondeu</h2><p>Clientes contatados por pessoa e quantos responderam o NPS depois do contato · use a situação “Acionados” para ver a lista nominal</p></div></div></div>
     <div class="tw"><table><thead><tr><th>Quem acionou</th><th class="n">Clientes acionados</th><th class="n">Responderam após o contato</th><th class="n">Ainda sem resposta</th><th>Último contato</th></tr></thead><tbody>${
@@ -814,8 +843,8 @@ function renderAtiv(){
   <p class="foot">${PL ? 'Os contatos são compartilhados pela equipe e atualizam a cada 3 minutos.' : 'Os contatos ficam salvos só neste navegador (sem planilha compartilhada configurada).'} Dados gerados em ${esc(A.gerado)}; respostas até ${fD(A.corte)}. Contém dados pessoais: não compartilhe a senha nem prints.</p>`;
 
   bindComum();
-  document.querySelectorAll('.ptabs[data-k]').forEach((g) => g.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S[g.dataset.k] = b.dataset.v; S.pag = 0; if (g.dataset.k === 'praca') S.loja = ''; render(); });
-  $('fLoja').onchange = (e) => { S.loja = e.target.value; S.pag = 0; render(); };
+  document.querySelectorAll('.ptabs[data-k]').forEach((g) => g.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S[g.dataset.k] = b.dataset.v; S.pag = 0; if (g.dataset.k === 'praca') { S.gvo = ''; S.loja = ''; } render(); });
+  bindGvoLoja();
   $('fMin').onchange = (e) => { S.min = +e.target.value; S.pag = 0; render(); };
   $('fFone').onchange = (e) => { S.soFone = e.target.checked; S.pag = 0; render(); };
   $('fUni').onchange = (e) => { S.uni = e.target.checked; S.pag = 0; render(); };

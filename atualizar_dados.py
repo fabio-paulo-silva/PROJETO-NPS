@@ -82,7 +82,9 @@ def ler_lojas():
                 pessoas.setdefault(nome, set()).add(papel)
         cod = str(r["BCPS"]).strip().lstrip("0")
         pk = slug(r["PRAÇA"])
-        lojas[cod] = {"nome": str(r["LOJA"]).strip().title(), "praca": pk}
+        gvo = str(r.get("GVO") or "").strip()
+        lojas[cod] = {"nome": str(r["LOJA"]).strip().title(), "praca": pk,
+                      "gvo": gvo if gvo.lower() != "nan" else ""}
         pracas[pk] = {"nome": " ".join(w.upper() if len(w) <= 3 and w.isalpha() and w.lower() not in ("sul", "são") else w.title()
                                        for w in str(r["PRAÇA"]).split())}
     return lojas, pracas, [{"nome": n, "papeis": sorted(p)} for n, p in sorted(pessoas.items())]
@@ -136,7 +138,7 @@ def main():
         geral.append([int(loja), len(g), int(cs.get(0, 0)), int(cs.get(1, 0)), int(cs.get(2, 0))])
 
     usados = {str(b[0]) for b in base} | {str(g[0]) for g in geral}
-    lj = {c: lojas.get(c, {"nome": f"Loja {c}", "praca": "OUTRAS"}) for c in usados}
+    lj = {c: lojas.get(c, {"nome": f"Loja {c}", "praca": "OUTRAS", "gvo": ""}) for c in usados}
     pr = {p: pracas.get(p, {"nome": "Outras"}) for p in {v["praca"] for v in lj.values()}}
     corte = (nps["dia_resp"].max() or pd.Timestamp.now()).strftime("%Y-%m-%d")
     dados = {"gerado": datetime.now().strftime("%d/%m/%Y %H:%M"), "corte": corte,
