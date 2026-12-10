@@ -470,6 +470,7 @@ details.card>summary{margin:0}
 @media (min-width:1024px){.ativ .kpis{grid-template-columns:repeat(5,minmax(0,1fr))}}
 .lst td{white-space:nowrap}
 .lst td.nm{white-space:normal;min-width:180px}
+.lst .wa-cel{margin-top:6px}
 .wa{display:inline-flex;align-items:center;gap:6px;border-radius:10px;padding:6px 12px;font-weight:700;font-size:13px;text-decoration:none;background:#25d366;color:#05301a;border:0;cursor:pointer}
 .wa:hover{filter:brightness(1.05)}
 .wa.feito{background:var(--surface-2);color:var(--ink-2)}
@@ -834,10 +835,11 @@ function renderAtiv(){
         const wa = r.fone && !r.dia ? `<a class="wa${c?' feito':''}" href="${link(r)}" target="${MOBILE ? '_blank' : 'whatsapp'}" rel="noopener" data-p="${esc(r.ped)}" data-l="${esc(r.pdv)}"><i data-lucide="message-circle"></i>${c?'Enviar de novo':'WhatsApp'}</a>` : '';
         const mk = !r.dia && !c ? ` <button class="btn ghost sm" type="button" data-mk="${esc(r.ped)}" data-l="${esc(r.pdv)}" title="Marcar como já contatado, sem abrir o WhatsApp">Marcar acionado</button>` : '';
         const un = c ? ` <button class="btn ghost sm" type="button" data-un="${esc(r.ped)}" data-l="${esc(r.pdv)}">Desmarcar</button>` : '';
-        return `<tr><td class="nm"><b>${esc(r.nome)}</b></td><td>${esc(lojaNome(r.pdv))}</td><td class="tnum">${esc(r.ped)}</td><td>${fD(r.data)}</td><td class="n">${r.itens}</td>
+        // botão do WhatsApp logo abaixo do nome: fica visível sem rolar a tabela para o lado (celular)
+        return `<tr><td class="nm"><b>${esc(r.nome)}</b>${wa ? `<div class="wa-cel">${wa}</div>` : ''}</td><td>${esc(lojaNome(r.pdv))}</td><td class="tnum">${esc(r.ped)}</td><td>${fD(r.data)}</td><td class="n">${r.itens}</td>
         <td>${sit}</td>
         <td class="tnum">${r.fone ? fmtFone(r.fone) : '<span class="sem">sem telefone</span>'}</td>
-        <td>${wa}${mk}${un}</td></tr>`; }).join('') || '<tr><td colspan="8" class="sub">Ninguém neste filtro.</td></tr>'}
+        <td>${mk}${un}</td></tr>`; }).join('') || '<tr><td colspan="8" class="sub">Ninguém neste filtro.</td></tr>'}
     </tbody></table></div>
     <div class="pager">${pags>1?`<button class="btn ghost sm" type="button" id="pAnt"${S.pag===0?' disabled':''}>‹ Anterior</button><span>Página ${S.pag+1} de ${pags}</span><button class="btn ghost sm" type="button" id="pProx"${S.pag>=pags-1?' disabled':''}>Próxima ›</button>`:''}</div></section>
   <p class="foot">${PL ? 'Os contatos são compartilhados pela equipe e atualizam a cada 3 minutos.' : 'Os contatos ficam salvos só neste navegador (sem planilha compartilhada configurada).'} Dados gerados em ${esc(A.gerado)}; respostas até ${fD(A.corte)}. Contém dados pessoais: não compartilhe a senha nem prints.</p>`;
